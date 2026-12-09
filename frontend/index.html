@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1120">
+    <meta
+      name="description"
+      content="Visualizador de programación dinámica para decisiones de reemplazo de equipos."
+    >
+    <title>Reemplazo de equipos | IOP-812</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+    >
+    <link rel="stylesheet" href="./css/glass_engineering.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        if (typeof renderMathInElement === "function") {
+          renderMathInElement(document.getElementById("bellman-equation"), {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "\\(", right: "\\)", display: false },
+            ],
+            throwOnError: false,
+          });
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./index.html" aria-label="IOP-812, inicio">
+          <span class="brand-mark" aria-hidden="true">IOP</span>
+          <span class="brand-copy">
+            <strong>IOP-812</strong>
+            <span>Investigación de operaciones</span>
+          </span>
+        </a>
+        <div class="topbar-status" role="status">
+          <span class="status-indicator" aria-hidden="true"></span>
+          <span>Motor de reemplazo</span>
+          <span class="status-divider" aria-hidden="true"></span>
+          <span class="topbar-version">MODELO PD · V1.0</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="panel data-panel" aria-labelledby="data-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">01 / PARÁMETROS</p>
+              <h1 id="data-title">Datos del ejercicio</h1>
+            </div>
+            <span class="heading-index" aria-hidden="true">01</span>
+          </div>
+          <p class="panel-intro">
+            Define el horizonte, la edad del equipo y los valores económicos del problema.
+          </p>
+
+          <form id="exercise-form" novalidate>
+            <fieldset class="parameter-grid">
+              <legend>Parámetros del modelo</legend>
+              <div class="field">
+                <label for="horizon-n">Horizonte <span class="math-label">N</span></label>
+                <input id="horizon-n" name="horizonteN" type="number" min="1" step="1" inputmode="numeric" placeholder="2" required>
+                <small>Número de períodos de decisión</small>
+              </div>
+              <div class="field">
+                <label for="initial-age">Edad inicial <span class="math-label">x₀</span></label>
+                <input id="initial-age" name="edadInicialX0" type="number" min="0" step="1" inputmode="numeric" placeholder="1" required>
+                <small>Edad actual del equipo</small>
+              </div>
+              <div class="field">
+                <label for="maximum-age">Edad máxima <span class="math-label">x<sub>max</sub></span></label>
+                <input id="maximum-age" name="edadMaximaXmax" type="number" min="1" step="1" inputmode="numeric" placeholder="2" required>
+                <small>Límite para conservar el equipo</small>
+              </div>
+              <div class="field">
+                <label for="discount-factor">Descuento <span class="math-label">α</span></label>
+                <input id="discount-factor" name="alpha" type="number" min="0" step="any" inputmode="decimal" placeholder="1" value="1" required>
+                <small>Factor aplicado al valor futuro</small>
+              </div>
+              <div class="field field-wide">
+                <label for="investment-cost">Costo de inversión <span class="math-label">I</span></label>
+                <input id="investment-cost" name="costoInversionI" type="number" step="any" inputmode="decimal" placeholder="10000" required>
+                <small>Costo de adquirir un equipo nuevo</small>
+              </div>
+            </fieldset>
+
+            <section class="series-section" aria-labelledby="operating-cost-title">
+              <div class="section-label">
+                <h2 id="operating-cost-title">Costos operativos <span class="math-label">c(x)</span></h2>
+                <span class="unit-label">POR EDAD</span>
+              </div>
+              <div id="operating-cost-inputs" class="series-inputs" data-series="costosOperativosC" aria-live="polite">
+                <p class="series-placeholder">Los campos por edad se mostrarán al cargar o definir el caso.</p>
+              </div>
+            </section>
+
+            <section class="series-section" aria-labelledby="salvage-value-title">
+              <div class="section-label">
+                <h2 id="salvage-value-title">Valores de salvamento <span class="math-label">S(x)</span></h2>
+                <span class="unit-label">POR EDAD</span>
+              </div>
+              <p class="series-placeholder">Resta costos por eso este dato se vuelve negativo cuando llega la venta del equipo, justo cuando acaba el año de la edad máxima.</p>
+              <div id="salvage-value-inputs" class="series-inputs" data-series="valoresSalvamentoS" aria-live="polite">
+                <p class="series-placeholder">Los campos por edad se mostrarán al cargar o definir el caso.</p>
+              </div>
+            </section>
+
+            <button id="load-case" class="button button-primary button-full" type="button" data-action="load-case" disabled>
+              Cargar Caso Camioneta
+            </button>
+            <p class="control-note">Completa los costos y salvamentos requeridos para cada edad.</p>
+          </form>
+
+          <div id="validation-message" class="notice notice-info" role="status" aria-live="polite">
+            Ingresa datos válidos para construir el árbol de decisión.
+          </div>
+        </aside>
+
+        <section class="panel graph-panel" aria-labelledby="graph-heading">
+          <div class="graph-header">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">02 / ÁRBOL DE DECISIÓN</p>
+                <h2 id="graph-heading">Reemplazo de equipos</h2>
+              </div>
+              <span id="graph-progress" class="progress-label">SIN ETAPAS</span>
+            </div>
+            <div class="graph-toolbar" aria-label="Controles del grafo">
+              <button id="add-stage" class="button button-secondary" type="button" data-action="add-stage" disabled>
+                <span aria-hidden="true">+</span> Añadir Etapa (t)
+              </button>
+              <button id="solve-backward" class="button button-primary" type="button" data-action="solve-backward" disabled>
+                Resolver etapa t hacia atrás
+              </button>
+            </div>
+          </div>
+
+          <div class="equation-card">
+            <div class="equation-heading">
+              <span class="eyebrow">RECURSIVIDAD DE BELLMAN</span>
+              <span class="equation-tag">COSTO MÍNIMO</span>
+            </div>
+            <div id="bellman-equation" class="equation" aria-label="Ecuación de recursividad de Bellman">
+              $$
+              f_t(x)=\min\left\{
+              \begin{aligned}
+              &amp;c_t(x)+\alpha f_{t+1}(x+1) &&amp;\text{ si se conserva}\\
+              &amp;I_t-S_t(x)+c_t(0)+\alpha f_{t+1}(1) &&amp;\text{ si se reemplaza}
+              \end{aligned}
+              \right.
+              $$
+            </div>
+            <p class="equation-footnote">
+              El proceso termina con la liquidación del equipo al final del horizonte.
+            </p>
+          </div>
+
+          <div class="canvas-toolbar">
+            <div class="canvas-legend" aria-label="Leyenda del grafo">
+              <span><i class="legend-line legend-conserve" aria-hidden="true"></i>Conservar</span>
+              <span><i class="legend-line legend-replace" aria-hidden="true"></i>Reemplazar</span>
+              <span><i class="legend-node" aria-hidden="true"></i>Estado (t, x)</span>
+            </div>
+            <div class="zoom-controls" aria-label="Controles de zoom">
+              <button class="icon-button" type="button" data-action="zoom-out" aria-label="Alejar" disabled>−</button>
+              <button class="icon-button" type="button" data-action="zoom-reset" aria-label="Restablecer zoom" disabled>1:1</button>
+              <button class="icon-button" type="button" data-action="zoom-in" aria-label="Acercar" disabled>+</button>
+            </div>
+          </div>
+
+          <div id="graph-viewport" class="graph-viewport">
+            <svg
+              id="decision-canvas"
+              class="decision-canvas"
+              viewBox="0 0 1200 650"
+              role="img"
+              aria-labelledby="graph-title graph-description"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <title id="graph-title">Árbol de decisión de reemplazo de equipos</title>
+              <desc id="graph-description">Lienzo para visualizar estados, decisiones y costos por etapa.</desc>
+              <defs>
+                <pattern id="canvas-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" class="grid-line"></path>
+                </pattern>
+                <marker id="arrow-head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                  <path d="M 0 0 L 8 4 L 0 8 z" class="arrow-head"></path>
+                </marker>
+              </defs>
+              <rect class="canvas-grid-background" x="0" y="0" width="1200" height="650"></rect>
+              <g id="graph-scene">
+                <g id="graph-guides" class="graph-guides"></g>
+                <g id="graph-edges" class="graph-edges"></g>
+                <g id="graph-nodes" class="graph-nodes"></g>
+                <g id="graph-empty-state" class="graph-empty-state">
+                  <rect x="300" y="260" width="600" height="112" rx="12"></rect>
+                  <text x="600" y="306" text-anchor="middle" class="empty-title">Lienzo listo para el modelo</text>
+                  <text x="600" y="337" text-anchor="middle" class="empty-description">Carga el caso o define los datos para comenzar.</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+          <p class="canvas-caption">
+            Cada columna representa una etapa; los nodos muestran la edad del equipo y los arcos, la decisión posible.
+          </p>
+        </section>
+
+        <aside id="inspector-panel" class="panel inspector-panel" aria-labelledby="inspector-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">03 / ANÁLISIS</p>
+              <h2 id="inspector-heading">Inspector de decisión</h2>
+            </div>
+            <span class="heading-index" aria-hidden="true">03</span>
+          </div>
+          <div id="inspector-empty" class="inspector-empty" role="status" aria-live="polite">
+            <span class="inspector-glyph" aria-hidden="true">ƒ</span>
+            <h3>Selecciona un nodo o arco</h3>
+            <p>La sustitución numérica y el costo de cada rama aparecerán aquí.</p>
+          </div>
+          <div id="inspector-content" class="inspector-content" hidden>
+            <p id="inspector-kind" class="eyebrow">DECISIÓN</p>
+            <h3 id="inspector-title">Detalle de la rama</h3>
+            <p id="inspector-formula" class="formula-display"></p>
+            <p id="inspector-cost" class="inspector-cost"></p>
+            <label class="field manual-field" for="manual-calculation">Cálculo manual</label>
+            <input id="manual-calculation" type="number" step="any" inputmode="decimal" placeholder="Ingresa el resultado" disabled>
+            <button id="validate-calculation" class="button button-secondary button-full" type="button" data-action="validate-calculation" disabled>
+              Validar cálculo
+            </button>
+          </div>
+          <div id="calculation-message" class="notice notice-subtle" role="status" aria-live="polite">
+            Selecciona una rama resuelta para ingresar y validar un cálculo manual.
+          </div>
+
+          <div id="inspector-empty" class="inspector-empty" role="status" aria-live="polite">
+            <span class="inspector-glyph" aria-hidden="true">N</span>
+            <h3>Nota</h3>
+            <p>Los costos negativos se irán haciendo negativos debido a que conforme a avanza los años vas recuperando cierto dinero dependiendo de tus decisiones.</p>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="app-footer">
+        <span>IOP-812 · Programación dinámica</span>
+        <span>Modelo de reemplazo de equipos</span>
+      </footer>
+    </div>
+
+    <button
+      class="variables-trigger"
+      type="button"
+      popovertarget="variables-popover"
+      aria-controls="variables-popover"
+    >
+      Tabla resumen de variables
+    </button>
+
+    <section
+      id="variables-popover"
+      class="variables-popover"
+      popover
+      role="dialog"
+      aria-labelledby="variables-title"
+    >
+      <div class="popover-heading">
+        <div>
+          <p class="eyebrow">REFERENCIA DEL MODELO</p>
+          <h2 id="variables-title">Tabla resumen de variables</h2>
+        </div>
+        <button
+          class="icon-button"
+          type="button"
+          popovertarget="variables-popover"
+          popovertargetaction="hide"
+          aria-label="Cerrar tabla"
+        >×</button>
+      </div>
+      <div class="table-scroll">
+        <table class="variables-table">
+          <caption>Definiciones y valores actuales de las variables del ejercicio</caption>
+          <thead>
+            <tr>
+              <th scope="col">Variable</th>
+              <th scope="col">Nombre técnico</th>
+              <th scope="col">Significado físico/económico</th>
+              <th scope="col">Valor actual del ejercicio</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><span class="math-label">N</span></th><td>Horizonte</td><td>Número de períodos de decisión.</td><td data-variable-value="horizonteN">—</td></tr>
+            <tr><th scope="row"><span class="math-label">t</span></th><td>Etapa</td><td>Período del horizonte en el que se toma una decisión.</td><td data-variable-value="etapaActual">—</td></tr>
+            <tr><th scope="row"><span class="math-label">x₀</span></th><td>Edad inicial</td><td>Edad del equipo al inicio del problema.</td><td data-variable-value="edadInicialX0">—</td></tr>
+            <tr><th scope="row"><span class="math-label">x<sub>max</sub></span></th><td>Edad máxima</td><td>Edad límite considerada para conservar el equipo.</td><td data-variable-value="edadMaximaXmax">—</td></tr>
+            <tr><th scope="row"><span class="math-label">α</span></th><td>Factor de descuento</td><td>Peso aplicado a los costos futuros.</td><td data-variable-value="alpha">—</td></tr>
+            <tr><th scope="row"><span class="math-label">I</span></th><td>Costo de inversión</td><td>Costo de adquirir un equipo nuevo.</td><td data-variable-value="costoInversionI">—</td></tr>
+            <tr><th scope="row"><span class="math-label">c(x)</span></th><td>Costo operativo</td><td>Costo de operación asociado a la edad del equipo.</td><td data-variable-value="costosOperativosC">—</td></tr>
+            <tr><th scope="row"><span class="math-label">S(x)</span></th><td>Valor de salvamento</td><td>Valor recuperable del equipo según su edad.</td><td data-variable-value="valoresSalvamentoS">—</td></tr>
+            <tr><th scope="row"><span class="math-label">f<sub>t</sub>(x)</span></th><td>Costo mínimo futuro</td><td>Costo mínimo desde la etapa t, dado el estado x.</td><td data-variable-value="costoMinimoF">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <script type="module" src="./js/AppController.js"></script>
+  </body>
+</html>

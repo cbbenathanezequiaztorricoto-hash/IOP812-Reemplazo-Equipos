@@ -1,0 +1,105 @@
+===============================================================================
+ ESPECIFICACIÓN Y CONTRATO DE DESARROLLO: GRAFICADOR PD REEMPLAZO DE EQUIPOS (v1.0)
+===============================================================================
+Proyecto: Visualizador Interactivo y Motor POO para Reemplazo de Equipos (IOP-812)
+Metodología: Spec-Driven Development (Especificar -> Diseñar -> Dirigir -> Revisar)
+Referencia Bibliográfica Base: Taha, H. A. (2017). "Investigación de Operaciones"
+  (10.ª ed., Sección: Modelo de Reemplazo de Equipo por Programación Dinámica) y
+  Bellman, R. (1955). "Equipment Replacement Policy".
+¿USA EMOJIS?
+No, es una herramienta de ingeniería de operaciones con interfaz técnica limpia.
+-------------------------------------------------------------------------------
+1. STACK TECNOLÓGICO Y ENTORNO DE DESPLIEGUE
+-------------------------------------------------------------------------------
+- Frontend Web Estático (Cero dependencias pesadas, 100% cliente):
+  * HTML5 semántico + CSS3 Grid/Flexbox con estética "Caja de Cristal"
+    (Glassmorphism ingenieril: fondo oscuro #0b1120 con cuadrícula milimetrada,
+    paneles translúcidos con backdrop-filter: blur(12px) y bordes sutiles).
+  * JavaScript Vanilla ES6+ estrictamente Orientado a Objetos (POO).
+  * KaTeX 0.16.11 (CDN): Renderizado matemático real de la ecuación recursiva de
+    Bellman f_t(x), costos c_t(x), I_t, S_t(x) y factor de descuento alpha.
+  * SVG Dinámico Nativo: Lienzo vectorial interactivo con zoom/pan y curvas de
+    Bézier para arcos de decisión.
+- Contenedorización y Exposición Segura:
+  * Dockerfile ligero basado en `nginx:alpine` sirviendo la carpeta `frontend/`
+    en el puerto 80, listo para correr en VM local y exponerse vía `cloudflared tunnel`.
+
+-------------------------------------------------------------------------------
+2. ARQUITECTURA MODULAR ORIENTADA A OBJETOS (PASO 2: DISEÑAR)
+-------------------------------------------------------------------------------
+IOP812_REEMPLAZO/
+├── SPEC_IOP812_REEMPLAZO.txt        # Contrato de desarrollo vigente
+├── Dockerfile                       # Imagen Nginx Alpine lista para VM + cloudflared
+├── nginx.conf                       # Configuración ligera de servidor estático
+└── frontend/
+    ├── index.html                   # Layout "Caja de Cristal": Panel Datos/Tabla + Lienzo SVG
+    ├── css/
+    │   └── glass_engineering.css    # Tema oscuro, cuadrícula técnica, tarjetas cristal y nodos
+    └── js/
+        ├── Etapa.js                 # Clase Etapa (Stage t)
+        ├── NodoEstado.js            # Clase NodoEstado (State x, f_t(x))
+        ├── ArcoDecision.js          # Clase ArcoDecision (Conservar vs Reemplazar)
+        ├── MotorReemplazo.js        # Clase MotorReemplazo (Lógica recursiva Bellman)
+        └── AppController.js         # Controlador UI, eventos manuales y tabla resumen
+
+Contrato de Clases POO (Única Fuente de Verdad):
+1. `class Etapa`:
+   - Propiedades: `numeroT` (int), `etiqueta` (string), `nodos` (Array<NodoEstado>), `coordX` (float).
+   - Métodos: `agregarNodo(nodo)`, `obtenerNodoPorEdad(x)`.
+2. `class NodoEstado`:
+   - Propiedades: `id` (ej. "t1_x1"), `etapaT` (int), `edadX` (int), `cx` (float), `cy` (float),
+     `costoMinimoF` (float|null), `decisionOptima` ("CONSERVAR"|"REEMPLAZAR"|"LIQUIDAR"|null),
+     `esParteRutaOptima` (boolean).
+   - Métodos: `actualizarValorF(valor, decision)`, `toSVGElement()`.
+3. `class ArcoDecision`:
+   - Propiedades: `id`, `origen` (NodoEstado), `destino` (NodoEstado),
+     `tipo` ("CONSERVAR"|"REEMPLAZAR"|"LIQUIDAR"), `etiquetaFormula` (string),
+     `costoInmediato` (float), `costoTotalRama` (float|null), `esOptimo` (boolean).
+   - Métodos: `calcularCostoRama()`, `toSVGPath()`.
+4. `class MotorReemplazo`:
+   - Propiedades: `horizonteN` (int), `edadInicialX0` (int), `edadMaximaXmax` (int),
+     `alpha` (float), `costoInversionI` (float), `costosOperativosC` (Map<edad, float>),
+     `valoresSalvamentoS` (Map<edad, float>), `etapas` (Array<Etapa>), `arcos` (Array<ArcoDecision>).
+   - Métodos:
+     * `inicializarHorizonte()`: Crea Etapa t=1 con nodo inicial x0.
+     * `agregarEtapa()`: Añade dinámicamente la etapa t+1 generando los nodos de edad
+       válidos (x+1 si x < xmax para Conservar; x=1 para Reemplazar) y sus arcos.
+     * `quitarUltimaEtapa()`: Retrocede una etapa para edición en vivo.
+     * `evaluarEtapaAtras(t)`: Ejecuta la ecuación de recursividad de Bellman en la
+       etapa t hacia atrás, marca el arco mínimo y actualiza f_t(x) en cada nodo.
+     * `trazarPoliticaOptima()`: Recorre desde (t=1, x0) hacia adelante iluminando
+       la ruta óptima completa.
+
+-------------------------------------------------------------------------------
+3. FLUJO DE USO Y FUNCIONALIDADES OBLIGATORIAS (V1.0)
+-------------------------------------------------------------------------------
+1. Pestaña / Modal "Tabla Resumen de Variables (Estilo Cátedra)":
+   - Muestra la tabla pedagógica con las columnas: Variable, Nombre Técnico,
+     Significado Físico/Económico y Valor Actual del Ejercicio.
+2. Construcción Manual Paso a Paso (Modo Exposición):
+   - Botón `[+ Añadir Etapa (t)]`: Permite construir el grafo columna por columna
+     mientras se explica el problema (t=1 -> t=2 -> ... -> Liquidación).
+   - Clic en Arco o Nodo: Abre un inspector de cristal que muestra la sustitución
+     numérica explícita (ej. "Conservar: c(1) + f_3(2) = 3000 - 4000 = -1000") y
+     permite al expositor ingresar/validar el cálculo manualmente o pulsar
+     `[Resolver Etapa t Hacia Atrás]`.
+3. Preset Precargado ("Caso Camioneta Cochabamba - 2 Etapas"):
+   - Botón `[Cargar Caso Camioneta]`: Carga N=2, x0=1, xmax=2, alpha=1, I=10000,
+     c(0)=1000, c(1)=3000, S(1)=7000, S(2)=4000 para demostración inmediata.
+4. Validaciones de Seguridad y Lógica Interna (Blindaje Tunnel):
+   - Bloquear edades negativas o x0 >= xmax con alerta visual clara.
+   - Validar que existan costos c(x) y S(x) definidos para todas las edades hasta xmax
+     antes de permitir añadir etapas o calcular (evitar NaN o undefined).
+   - Sanitizar todas las entradas numéricas del DOM.
+
+-------------------------------------------------------------------------------
+4. PROTOCOLO DE TRABAJO CON COPILOT (DIRIGIR POR PIEZAS)
+-------------------------------------------------------------------------------
+- Pieza 1: `frontend/js/Etapa.js`, `NodoEstado.js`, `ArcoDecision.js` y `MotorReemplazo.js`
+  (Motor matemático puro y pruebas de consola).
+- Pieza 2: `frontend/index.html` y `frontend/css/glass_engineering.css`
+  (Chasis "Caja de Cristal" + KaTeX + Tabla Resumen de Variables).
+- Pieza 3: `frontend/js/AppController.js` (Renderizado SVG interactivo, botón
+  `+ Añadir Etapa t`, inspector de fórmulas y resolución paso a paso hacia atrás).
+- Pieza 4: `Dockerfile` y `nginx.conf` (Despliegue en contenedor para VM + cloudflared).
+===============================================================================
